@@ -114,25 +114,19 @@ function hslToCss(h: number, s: number, l: number): string {
  * Generates the muted, darkened stage backdrop seen behind YouTube Music & Spotify
  * "Share Lyrics" cards (e.g. sage green behind mint, deep brick behind coral).
  */
-export function getStageBackdrop(cardHex: string): {
-  background: string;
-  isDarkStage: boolean;
+export function getStageBackdropColors(cardHex: string): {
+  top: string;
+  bottom: string;
 } {
   const { r, g, b } = hexToRgb(cardHex);
   const { h, s, l } = rgbToHsl(r, g, b);
 
   if (s < 8) {
     if (l > 85) {
-      return {
-        background: "linear-gradient(180deg, #43454b 0%, #2b2c30 100%)",
-        isDarkStage: true,
-      };
+      return { top: "#43454b", bottom: "#2b2c30" };
     }
     if (l < 15) {
-      return {
-        background: "linear-gradient(180deg, #2b2b2f 0%, #17171a 100%)",
-        isDarkStage: true,
-      };
+      return { top: "#2b2b2f", bottom: "#17171a" };
     }
   }
 
@@ -141,11 +135,18 @@ export function getStageBackdrop(cardHex: string): {
   const bottomLight = Math.max(12, topLight - 10);
 
   return {
-    background: `linear-gradient(180deg, ${hslToCss(h, topSat, topLight)} 0%, ${hslToCss(
-      h,
-      Math.max(14, topSat * 0.9),
-      bottomLight
-    )} 100%)`,
+    top: hslToCss(h, topSat, topLight),
+    bottom: hslToCss(h, Math.max(14, topSat * 0.9), bottomLight),
+  };
+}
+
+export function getStageBackdrop(cardHex: string): {
+  background: string;
+  isDarkStage: boolean;
+} {
+  const { top, bottom } = getStageBackdropColors(cardHex);
+  return {
+    background: `linear-gradient(180deg, ${top} 0%, ${bottom} 100%)`,
     isDarkStage: true,
   };
 }

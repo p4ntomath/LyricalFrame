@@ -22,6 +22,7 @@ import { BrandIcon } from "./components/BrandIcon";
 import type {
   CardRatio,
   CardStyle,
+  ExportFrameMode,
   LyricsInputMode,
   PaletteColor,
   SongSearchResult,
@@ -37,6 +38,7 @@ import {
 import {
   renderCardToBlob,
   resolveCardDimensions,
+  resolveExportDimensions,
   type WatermarkBrand,
 } from "./utils/exportCard";
 import {
@@ -80,6 +82,8 @@ function App() {
 
   const [cardStyle, setCardStyle] = useState<CardStyle>("ytm");
   const [cardRatio, setCardRatio] = useState<CardRatio>("auto");
+  const [exportFrameMode, setExportFrameMode] =
+    useState<ExportFrameMode>("framed");
   const [watermark, setWatermark] = useState<WatermarkBrand>("lyricframe");
   const [roundedCorners, setRoundedCorners] = useState(true);
 
@@ -143,6 +147,10 @@ function App() {
   const dimensions = useMemo(
     () => resolveCardDimensions(cardRatio, lyrics),
     [cardRatio, lyrics]
+  );
+  const exportDimensions = useMemo(
+    () => resolveExportDimensions(exportFrameMode, cardRatio, lyrics),
+    [exportFrameMode, cardRatio, lyrics]
   );
 
   const pickerLines = useMemo(() => {
@@ -307,6 +315,7 @@ function App() {
       cardRatio,
       watermark,
       roundedCorners,
+      exportFrameMode,
     });
   }
 
@@ -813,14 +822,40 @@ function App() {
               onChange={(e) => setFontSize(Number(e.target.value))}
             />
 
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={roundedCorners}
-                onChange={(e) => setRoundedCorners(e.target.checked)}
-              />
-              <span>Export PNG with rounded card corners</span>
-            </label>
+            <div className="field">
+              <span>Saved image layout</span>
+              <div className="pill-row">
+                <button
+                  type="button"
+                  className={`choice-pill ${
+                    exportFrameMode === "framed" ? "active" : ""
+                  }`}
+                  onClick={() => setExportFrameMode("framed")}
+                >
+                  9:16 Vertical + Backdrop
+                </button>
+                <button
+                  type="button"
+                  className={`choice-pill ${
+                    exportFrameMode === "card" ? "active" : ""
+                  }`}
+                  onClick={() => setExportFrameMode("card")}
+                >
+                  Card Only
+                </button>
+              </div>
+            </div>
+
+            {exportFrameMode === "card" && (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={roundedCorners}
+                  onChange={(e) => setRoundedCorners(e.target.checked)}
+                />
+                <span>Export PNG with rounded card corners</span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -831,7 +866,7 @@ function App() {
               <h2>Live Card Preview</h2>
             </div>
             <span className="live-indicator">
-              ● {dimensions.width}×{dimensions.height}px
+              ● {exportDimensions.width}×{exportDimensions.height}px
             </span>
           </div>
 
@@ -858,7 +893,10 @@ function App() {
                   color: textColor,
                   aspectRatio: dimensions.aspectCss,
                   fontFamily: font,
-                  borderRadius: roundedCorners ? "20px" : "6px",
+                  borderRadius:
+                    exportFrameMode === "framed" || roundedCorners
+                      ? "20px"
+                      : "6px",
                 }}
               >
                 <div className="card-song">

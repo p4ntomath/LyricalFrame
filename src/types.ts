@@ -2,6 +2,8 @@ export type CardStyle = "ytm" | "spotify" | "minimal";
 
 export type CardRatio = "auto" | "square" | "portrait" | "story";
 
+export type ExportFrameMode = "framed" | "card";
+
 export type LyricsInputMode = "edit" | "pick";
 
 export interface PaletteColor {

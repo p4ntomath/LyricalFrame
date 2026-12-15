@@ -1,8 +1,9 @@
-import type { CardRatio, CardStyle } from "../types";
+import type { CardRatio, CardStyle, ExportFrameMode } from "../types";
 import {
   getCardDividerColor,
   getCardMutedColor,
   getCardTextColor,
+  getStageBackdropColors,
 } from "./colors";
 
 export type WatermarkBrand = "lyricframe" | "ytm" | "spotify" | "none";
@@ -19,6 +20,7 @@ export interface ExportCardOptions {
   cardRatio: CardRatio;
   watermark: WatermarkBrand;
   roundedCorners: boolean;
+  exportFrameMode: ExportFrameMode;
 }
 
 export function resolveCardDimensions(
@@ -48,6 +50,18 @@ export function resolveCardDimensions(
     return { width, height: 1620, aspectCss: "2 / 3" };
   }
   return { width, height: 1920, aspectCss: "9 / 16" };
+}
+
+export function resolveExportDimensions(
+  exportFrameMode: ExportFrameMode,
+  cardRatio: CardRatio,
+  lyrics: string
+): { width: number; height: number } {
+  if (exportFrameMode === "framed") {
+    return { width: 1080, height: 1920 };
+  }
+  const { width, height } = resolveCardDimensions(cardRatio, lyrics);
+  return { width, height };
 }
 
 function wrapParagraph(
@@ -126,7 +140,6 @@ function drawFooterIcon(
     return;
   }
 
-  // YouTube Music / LyricFrame ring + play triangle
   ctx.lineWidth = size * 0.09;
   ctx.beginPath();
   ctx.arc(cx, centerY, r - ctx.lineWidth / 2, 0, Math.PI * 2);
@@ -164,51 +177,99 @@ export async function renderCardToBlob(
     cardRatio,
     watermark,
     roundedCorners,
+    exportFrameMode,
   } = options;
-
-  const { width, height } = resolveCardDimensions(cardRatio, lyrics);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas context unavailable");
-
-  const padX = 76;
-  const padY = 72;
-  const contentWidth = width - padX * 2;
-  const textColor = getCardTextColor(background);
-  const mutedColor = getCardMutedColor(background);
-  const dividerColor = getCardDividerColor(background);
 
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
 
-  // Clip rounded card if requested
-  ctx.save();
-  if (roundedCorners) {
+  const naturalCard = resolveCardDimensions(cardRatio, lyrics);
+  const isFramed = exportFrameMode === "framed";
+
+  const canvasWidth = 1080;
+  const canvasHeight = isFramed ? 1920 : naturalCard.height;
+
+  const cardWidth = isFramed ? 900 : naturalCard.width;
+  const cardHeight = isFramed
+    ? Math.min(
+        Math.round(cardWidth * (naturalCard.height / naturalCard.width)),
+        1480
+      )
+    : naturalCard.height;
+
+  const cardX = isFramed ? (canvasWidth - cardWidth) / 2 : 0;
+  const cardY = isFramed ? (canvasHeight - cardHeight) / 2 : 0;
+  const scale = cardWidth / 1080;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvasWidth;
+  canvas.height = canvasHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas context unavailable");
+
+  // 1. Draw tinted gradient backdrop when exporting vertical framed story
+  if (isFramed) {
+    const { top, bottom } = getStageBackdropColors(background);
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+    bgGrad.addColorStop(0, top);
+    bgGrad.addColorStop(1, bottom);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  }
+
+  const cardRadius = isFramed || roundedCorners ? Math.round(48 * scale) : 0;
+
+  // 2. Drop shadow behind centered card in framed mode
+  if (isFramed) {
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
+    ctx.shadowBlur = 64;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 24;
+    ctx.fillStyle = background;
     ctx.beginPath();
-    ctx.roundRect(0, 0, width, height, 48);
+    ctx.roundRect(cardX, cardY, cardWidth, cardHeight, cardRadius);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 3. Draw card surface + contents inside card bounds
+  const padX = Math.round(76 * scale);
+  const padY = Math.round(72 * scale);
+  const contentWidth = cardWidth - padX * 2;
+  const textColor = getCardTextColor(background);
+  const mutedColor = getCardMutedColor(background);
+  const dividerColor = getCardDividerColor(background);
+
+  ctx.save();
+  if (cardRadius > 0) {
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardWidth, cardHeight, cardRadius);
     ctx.clip();
   }
 
-  // Card background
   ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
 
   if (cardStyle === "spotify") {
-    const grad = ctx.createLinearGradient(0, 0, width, height);
+    const grad = ctx.createLinearGradient(
+      cardX,
+      cardY,
+      cardX + cardWidth,
+      cardY + cardHeight
+    );
     grad.addColorStop(0, "rgba(255,255,255,0.08)");
     grad.addColorStop(1, "rgba(0,0,0,0.12)");
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
   }
 
   // Header: artwork + song + artist
-  const coverSize = 136;
-  const coverX = padX;
-  const coverY = padY;
-  const coverRadius = cardStyle === "spotify" ? 12 : 16;
+  const coverSize = Math.round(136 * scale);
+  const coverX = cardX + padX;
+  const coverY = cardY + padY;
+  const coverRadius = Math.round((cardStyle === "spotify" ? 12 : 16) * scale);
 
   const loadedCover = cover ? await loadImage(cover) : null;
   if (loadedCover) {
@@ -249,59 +310,66 @@ export async function renderCardToBlob(
     ctx.restore();
   }
 
-  const metaX = coverX + coverSize + 30;
-  const metaMaxW = width - padX - metaX;
+  const titleFontSize = Math.round(34 * scale);
+  const titleLineStep = Math.round(42 * scale);
+  const artistFontSize = Math.round(28 * scale);
+  const artistLineStep = Math.round(34 * scale);
+  const metaGap = Math.round(30 * scale);
+
+  const metaX = coverX + coverSize + metaGap;
+  const metaMaxW = cardX + cardWidth - padX - metaX;
 
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `700 34px ${font}, sans-serif`;
+  ctx.font = `700 ${titleFontSize}px ${font}, sans-serif`;
   const titleLines = wrapParagraph(ctx, song || "Untitled Song", metaMaxW).slice(
     0,
     2
   );
-  ctx.font = `500 28px ${font}, sans-serif`;
+  ctx.font = `500 ${artistFontSize}px ${font}, sans-serif`;
   const artistLines = wrapParagraph(
     ctx,
     artist || "Unknown Artist",
     metaMaxW
   ).slice(0, 1);
 
-  const titleHeight = titleLines.length * 42;
-  const artistHeight = artistLines.length * 34;
-  const totalMetaHeight = titleHeight + 6 + artistHeight;
+  const titleHeight = titleLines.length * titleLineStep;
+  const artistHeight = artistLines.length * artistLineStep;
+  const totalMetaHeight = titleHeight + Math.round(6 * scale) + artistHeight;
   let metaY = coverY + Math.max(0, (coverSize - totalMetaHeight) / 2);
 
   ctx.fillStyle = textColor;
-  ctx.font = `700 34px ${font}, sans-serif`;
+  ctx.font = `700 ${titleFontSize}px ${font}, sans-serif`;
   for (const line of titleLines) {
     ctx.fillText(line, metaX, metaY);
-    metaY += 42;
+    metaY += titleLineStep;
   }
 
-  metaY += 6;
+  metaY += Math.round(6 * scale);
   ctx.fillStyle = mutedColor;
-  ctx.font = `500 28px ${font}, sans-serif`;
+  ctx.font = `500 ${artistFontSize}px ${font}, sans-serif`;
   for (const line of artistLines) {
     ctx.fillText(line, metaX, metaY);
   }
 
-  // Subtle horizontal divider (matches YouTube Music card)
-  const dividerY = coverY + coverSize + 30;
+  // Subtle horizontal divider
+  const dividerY = coverY + coverSize + Math.round(30 * scale);
   if (cardStyle !== "minimal") {
     ctx.fillStyle = dividerColor;
-    ctx.fillRect(padX, dividerY, contentWidth, 2);
+    ctx.fillRect(cardX + padX, dividerY, contentWidth, Math.max(1.5, 2 * scale));
   }
 
   // Footer reserve
   const showFooter = watermark !== "none" && cardStyle !== "minimal";
-  const footerHeight = showFooter ? 92 : 40;
-  const lyricsTop = dividerY + (cardStyle !== "minimal" ? 36 : 24);
-  const lyricsBottom = height - padY - footerHeight;
-  const availableHeight = Math.max(200, lyricsBottom - lyricsTop);
+  const footerHeight = Math.round((showFooter ? 92 : 40) * scale);
+  const lyricsTop = dividerY + Math.round((cardStyle !== "minimal" ? 36 : 24) * scale);
+  const lyricsBottom = cardY + cardHeight - padY - footerHeight;
+  const availableHeight = Math.max(160, lyricsBottom - lyricsTop);
 
-  // Layout & auto-fit lyrics so they never clip
+  // Layout & auto-fit lyrics
   const rawLines = (lyrics || "Your lyrics will appear here...").split("\n");
-  let exportFontSize = Math.round(fontSize * 2.35);
+  let exportFontSize = Math.round(fontSize * 2.35 * scale);
+  const minFontSize = Math.round(24 * scale);
 
   const measureLyricsBlock = (fs: number) => {
     ctx.font = `700 ${fs}px ${font}, sans-serif`;
@@ -336,35 +404,37 @@ export async function renderCardToBlob(
   };
 
   let layout = measureLyricsBlock(exportFontSize);
-  while (layout.totalH > availableHeight && exportFontSize > 26) {
+  while (layout.totalH > availableHeight && exportFontSize > minFontSize) {
     exportFontSize -= 2;
     layout = measureLyricsBlock(exportFontSize);
   }
 
-  // Vertically center when there's breathing room, otherwise start from top
   const startY =
     layout.totalH < availableHeight
-      ? lyricsTop + Math.min((availableHeight - layout.totalH) * 0.35, 64)
+      ? lyricsTop +
+        Math.min((availableHeight - layout.totalH) * 0.35, Math.round(64 * scale))
       : lyricsTop;
 
   let cursorY = startY;
   ctx.fillStyle = textColor;
   ctx.font = `700 ${exportFontSize}px ${font}, sans-serif`;
   ctx.textBaseline = "top";
+  const bottomLimit =
+    cardY + cardHeight - padY - Math.round((showFooter ? 68 : 20) * scale);
 
   for (const item of layout.items) {
-    if (cursorY + item.height > height - padY - (showFooter ? 68 : 20)) {
+    if (cursorY + item.height > bottomLimit) {
       break;
     }
     if (item.type === "line" && item.text) {
-      ctx.fillText(item.text, padX, cursorY);
+      ctx.fillText(item.text, cardX + padX, cursorY);
     }
     cursorY += item.height;
   }
 
   // Footer brand badge
   if (showFooter) {
-    const footerY = height - padY - 38;
+    const footerY = cardY + cardHeight - padY - Math.round(38 * scale);
     const label =
       watermark === "ytm"
         ? "YouTube Music"
@@ -372,13 +442,27 @@ export async function renderCardToBlob(
           ? "Spotify"
           : "LyricFrame";
 
+    const iconSize = Math.round(34 * scale);
+    const footerFontSize = Math.round(28 * scale);
+
     ctx.save();
     ctx.globalAlpha = 0.72;
-    drawFooterIcon(ctx, watermark, padX, footerY + 18, 34, textColor);
+    drawFooterIcon(
+      ctx,
+      watermark,
+      cardX + padX,
+      footerY + Math.round(18 * scale),
+      iconSize,
+      textColor
+    );
     ctx.fillStyle = textColor;
-    ctx.font = `700 28px ${font}, sans-serif`;
+    ctx.font = `700 ${footerFontSize}px ${font}, sans-serif`;
     ctx.textBaseline = "middle";
-    ctx.fillText(label, padX + 46, footerY + 19);
+    ctx.fillText(
+      label,
+      cardX + padX + Math.round(46 * scale),
+      footerY + Math.round(19 * scale)
+    );
     ctx.restore();
   }
 
