@@ -189,10 +189,10 @@ export async function renderCardToBlob(
   const cardWidth = isFramed ? 900 : 1080;
   const scale = cardWidth / 1080;
 
-  const padX = Math.round(76 * scale);
-  const padY = Math.round(70 * scale);
+  const padX = Math.round(64 * scale);
+  const padY = Math.round(64 * scale);
   const contentWidth = cardWidth - padX * 2;
-  const coverSize = Math.round(136 * scale);
+  const coverSize = Math.round(132 * scale);
 
   const showFooter = watermark !== "none" && cardStyle !== "minimal";
   const headerToDivider = Math.round(28 * scale);
@@ -240,7 +240,7 @@ export async function renderCardToBlob(
     return { items, totalH };
   };
 
-  let exportFontSize = Math.round(fontSize * 2.35 * scale);
+  let exportFontSize = Math.round(fontSize * 3.0 * scale);
   const minFontSize = Math.round(24 * scale);
   let layout = measureLyricsBlock(exportFontSize);
 

@@ -74,7 +74,7 @@ function App() {
   const [background, setBackground] = useState("#ff514c");
   const [albumPalette, setAlbumPalette] = useState<PaletteColor[]>([]);
   const [font, setFont] = useState(FONT_OPTIONS[0].value);
-  const [fontSize, setFontSize] = useState(21);
+  const [fontSize, setFontSize] = useState(22);
   const [cover, setCover] = useState<string | null>(null);
 
   const [cardStyle, setCardStyle] = useState<CardStyle>("ytm");
@@ -831,7 +831,7 @@ function App() {
             <input
               type="range"
               min="16"
-              max="30"
+              max="34"
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
             />
