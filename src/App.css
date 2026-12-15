@@ -471,7 +471,8 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.format-button {
+.format-button,
+.clear-button {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--accent);
@@ -480,6 +481,10 @@
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.clear-button {
+  color: #b42318;
 }
 
 .helper-text {
@@ -759,6 +764,11 @@ input[type="range"] {
   gap: 7px;
   padding-bottom: 10px;
   overflow: hidden;
+}
+
+.lyric-card.ratio-auto .card-lyrics {
+  flex: 0 1 auto;
+  padding: 6px 0 18px;
 }
 
 .lyric-line {

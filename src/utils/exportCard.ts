@@ -40,16 +40,16 @@ export function resolveCardDimensions(
 
   const len = lyrics.trim().length;
   const lineCount = lyrics.split("\n").length;
-  if (len <= 130 && lineCount <= 5) {
-    return { width, height: 1080, aspectCss: "1 / 1" };
+  if (len <= 85 && lineCount <= 3) {
+    return { width, height: 740, aspectCss: "auto" };
   }
-  if (len <= 270 && lineCount <= 9) {
-    return { width, height: 1350, aspectCss: "4 / 5" };
+  if (len <= 160 && lineCount <= 5) {
+    return { width, height: 1080, aspectCss: "auto" };
   }
-  if (len <= 480 && lineCount <= 14) {
-    return { width, height: 1620, aspectCss: "2 / 3" };
+  if (len <= 300 && lineCount <= 9) {
+    return { width, height: 1350, aspectCss: "auto" };
   }
-  return { width, height: 1920, aspectCss: "9 / 16" };
+  return { width, height: 1620, aspectCss: "auto" };
 }
 
 export function resolveExportDimensions(
@@ -184,29 +184,98 @@ export async function renderCardToBlob(
     await document.fonts.ready;
   }
 
-  const naturalCard = resolveCardDimensions(cardRatio, lyrics);
   const isFramed = exportFrameMode === "framed";
-
   const canvasWidth = 1080;
-  const canvasHeight = isFramed ? 1920 : naturalCard.height;
-
-  const cardWidth = isFramed ? 900 : naturalCard.width;
-  const cardHeight = isFramed
-    ? Math.min(
-        Math.round(cardWidth * (naturalCard.height / naturalCard.width)),
-        1480
-      )
-    : naturalCard.height;
-
-  const cardX = isFramed ? (canvasWidth - cardWidth) / 2 : 0;
-  const cardY = isFramed ? (canvasHeight - cardHeight) / 2 : 0;
+  const cardWidth = isFramed ? 900 : 1080;
   const scale = cardWidth / 1080;
+
+  const padX = Math.round(76 * scale);
+  const padY = Math.round(70 * scale);
+  const contentWidth = cardWidth - padX * 2;
+  const coverSize = Math.round(136 * scale);
+
+  const showFooter = watermark !== "none" && cardStyle !== "minimal";
+  const headerToDivider = Math.round(28 * scale);
+  const dividerToLyrics = Math.round((cardStyle !== "minimal" ? 42 : 28) * scale);
+  const lyricsTopOffset = padY + coverSize + headerToDivider + dividerToLyrics;
+  const footerReserve = Math.round((showFooter ? 104 : 44) * scale);
+  const bottomReserve = padY + footerReserve;
 
   const canvas = document.createElement("canvas");
   canvas.width = canvasWidth;
-  canvas.height = canvasHeight;
+  canvas.height = 1920;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas context unavailable");
+
+  const measureLyricsBlock = (fs: number) => {
+    ctx.font = `700 ${fs}px ${font}, sans-serif`;
+    const wrappedLineHeight = fs * 1.22;
+    const lineGap = fs * 0.28;
+    const stanzaGap = fs * 0.55;
+    const items: Array<{ type: "line" | "gap"; text?: string; height: number }> =
+      [];
+    let totalH = 0;
+    const rawLines = (lyrics || "Your lyrics will appear here...").split("\n");
+
+    rawLines.forEach((raw, idx) => {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        items.push({ type: "gap", height: stanzaGap });
+        totalH += stanzaGap;
+        return;
+      }
+
+      const wrapped = wrapParagraph(ctx, trimmed, contentWidth);
+      wrapped.forEach((wl) => {
+        items.push({ type: "line", text: wl, height: wrappedLineHeight });
+        totalH += wrappedLineHeight;
+      });
+
+      if (idx < rawLines.length - 1 && rawLines[idx + 1].trim() !== "") {
+        items.push({ type: "gap", height: lineGap });
+        totalH += lineGap;
+      }
+    });
+
+    return { items, totalH };
+  };
+
+  let exportFontSize = Math.round(fontSize * 2.35 * scale);
+  const minFontSize = Math.round(24 * scale);
+  let layout = measureLyricsBlock(exportFontSize);
+
+  let cardHeight: number;
+  if (cardRatio === "auto") {
+    const desiredHeight = Math.round(
+      lyricsTopOffset + layout.totalH + Math.round(34 * scale) + bottomReserve
+    );
+    const minCardH = Math.round(520 * scale);
+    const maxCardH = isFramed ? 1480 : 1920;
+    cardHeight = Math.max(minCardH, Math.min(desiredHeight, maxCardH));
+  } else {
+    const naturalCard = resolveCardDimensions(cardRatio, lyrics);
+    cardHeight = isFramed
+      ? Math.min(
+          Math.round(cardWidth * (naturalCard.height / naturalCard.width)),
+          1480
+        )
+      : naturalCard.height;
+  }
+
+  const availableHeight = Math.max(
+    140,
+    cardHeight - lyricsTopOffset - bottomReserve
+  );
+  while (layout.totalH > availableHeight && exportFontSize > minFontSize) {
+    exportFontSize -= 2;
+    layout = measureLyricsBlock(exportFontSize);
+  }
+
+  const canvasHeight = isFramed ? 1920 : cardHeight;
+  canvas.height = canvasHeight;
+
+  const cardX = isFramed ? (canvasWidth - cardWidth) / 2 : 0;
+  const cardY = isFramed ? (canvasHeight - cardHeight) / 2 : 0;
 
   // 1. Draw tinted gradient backdrop when exporting vertical framed story
   if (isFramed) {
@@ -218,7 +287,7 @@ export async function renderCardToBlob(
     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
   }
 
-  const cardRadius = isFramed || roundedCorners ? Math.round(48 * scale) : 0;
+  const cardRadius = isFramed || roundedCorners ? Math.round(46 * scale) : 0;
 
   // 2. Drop shadow behind centered card in framed mode
   if (isFramed) {
@@ -235,9 +304,6 @@ export async function renderCardToBlob(
   }
 
   // 3. Draw card surface + contents inside card bounds
-  const padX = Math.round(76 * scale);
-  const padY = Math.round(72 * scale);
-  const contentWidth = cardWidth - padX * 2;
   const textColor = getCardTextColor(background);
   const mutedColor = getCardMutedColor(background);
   const dividerColor = getCardDividerColor(background);
@@ -266,7 +332,6 @@ export async function renderCardToBlob(
   }
 
   // Header: artwork + song + artist
-  const coverSize = Math.round(136 * scale);
   const coverX = cardX + padX;
   const coverY = cardY + padY;
   const coverRadius = Math.round((cardStyle === "spotify" ? 12 : 16) * scale);
@@ -353,66 +418,17 @@ export async function renderCardToBlob(
   }
 
   // Subtle horizontal divider
-  const dividerY = coverY + coverSize + Math.round(30 * scale);
+  const dividerY = coverY + coverSize + headerToDivider;
   if (cardStyle !== "minimal") {
     ctx.fillStyle = dividerColor;
     ctx.fillRect(cardX + padX, dividerY, contentWidth, Math.max(1.5, 2 * scale));
   }
 
-  // Footer reserve
-  const showFooter = watermark !== "none" && cardStyle !== "minimal";
-  const footerHeight = Math.round((showFooter ? 92 : 40) * scale);
-  const lyricsTop = dividerY + Math.round((cardStyle !== "minimal" ? 36 : 24) * scale);
-  const lyricsBottom = cardY + cardHeight - padY - footerHeight;
-  const availableHeight = Math.max(160, lyricsBottom - lyricsTop);
-
-  // Layout & auto-fit lyrics
-  const rawLines = (lyrics || "Your lyrics will appear here...").split("\n");
-  let exportFontSize = Math.round(fontSize * 2.35 * scale);
-  const minFontSize = Math.round(24 * scale);
-
-  const measureLyricsBlock = (fs: number) => {
-    ctx.font = `700 ${fs}px ${font}, sans-serif`;
-    const wrappedLineHeight = fs * 1.2;
-    const lineGap = fs * 0.3;
-    const stanzaGap = fs * 0.55;
-    const items: Array<{ type: "line" | "gap"; text?: string; height: number }> =
-      [];
-    let totalH = 0;
-
-    rawLines.forEach((raw, idx) => {
-      const trimmed = raw.trim();
-      if (!trimmed) {
-        items.push({ type: "gap", height: stanzaGap });
-        totalH += stanzaGap;
-        return;
-      }
-
-      const wrapped = wrapParagraph(ctx, trimmed, contentWidth);
-      wrapped.forEach((wl) => {
-        items.push({ type: "line", text: wl, height: wrappedLineHeight });
-        totalH += wrappedLineHeight;
-      });
-
-      if (idx < rawLines.length - 1 && rawLines[idx + 1].trim() !== "") {
-        items.push({ type: "gap", height: lineGap });
-        totalH += lineGap;
-      }
-    });
-
-    return { items, totalH };
-  };
-
-  let layout = measureLyricsBlock(exportFontSize);
-  while (layout.totalH > availableHeight && exportFontSize > minFontSize) {
-    exportFontSize -= 2;
-    layout = measureLyricsBlock(exportFontSize);
-  }
-
+  // Center lyrics cleanly in the available vertical band
+  const lyricsTop = cardY + lyricsTopOffset;
   const startY =
     layout.totalH < availableHeight
-      ? lyricsTop +
-        Math.min((availableHeight - layout.totalH) * 0.35, Math.round(64 * scale))
+      ? lyricsTop + (availableHeight - layout.totalH) * 0.45
       : lyricsTop;
 
   let cursorY = startY;

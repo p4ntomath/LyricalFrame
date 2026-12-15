@@ -52,9 +52,6 @@ import "./App.css";
 const DEFAULT_LYRICS = [
   "Roman Cavalry choirs are singin'",
   "Be my mirror, my sword and shield",
-  "My missionaries in a foreign field",
-  "For some reason, I can't explain",
-  "Once you'd gone, there was never, never an honest word",
 ].join("\n");
 
 const FONT_OPTIONS = [
@@ -71,7 +68,7 @@ function App() {
   const [fullLyrics, setFullLyrics] = useState(DEFAULT_LYRICS);
   const [lyricsMode, setLyricsMode] = useState<LyricsInputMode>("edit");
   const [selectedLineIndices, setSelectedLineIndices] = useState<number[]>([
-    0, 1, 2, 3, 4,
+    0, 1,
   ]);
 
   const [background, setBackground] = useState("#ff514c");
@@ -105,6 +102,7 @@ function App() {
 
   const fileInput = useRef<HTMLInputElement>(null);
   const colorPickerInput = useRef<HTMLInputElement>(null);
+  const lyricsTextareaRef = useRef<HTMLTextAreaElement>(null);
   const coverRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -666,13 +664,28 @@ function App() {
                   </button>
                 </div>
                 {lyricsMode === "edit" && (
-                  <button
-                    type="button"
-                    className="format-button"
-                    onClick={formatLyrics}
-                  >
-                    Format
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="format-button"
+                      onClick={formatLyrics}
+                    >
+                      Format
+                    </button>
+                    {lyrics.length > 0 && (
+                      <button
+                        type="button"
+                        className="clear-button"
+                        onClick={() => {
+                          setLyrics("");
+                          setSelectedLineIndices([]);
+                          lyricsTextareaRef.current?.focus();
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -680,10 +693,11 @@ function App() {
             {lyricsMode === "edit" ? (
               <>
                 <textarea
+                  ref={lyricsTextareaRef}
                   value={lyrics}
                   onChange={(e) => setLyrics(e.target.value)}
                   placeholder="Paste your favorite lines here..."
-                  rows={6}
+                  rows={5}
                 />
                 <span className="helper-text">
                   {lyrics.length} characters · Switch to &ldquo;Pick Lines&rdquo; to
