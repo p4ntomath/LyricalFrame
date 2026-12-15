@@ -192,7 +192,7 @@ export async function renderCardToBlob(
   const padX = Math.round(64 * scale);
   const padY = Math.round(64 * scale);
   const contentWidth = cardWidth - padX * 2;
-  const coverSize = Math.round(132 * scale);
+  const coverSize = Math.round(142 * scale);
 
   const showFooter = watermark !== "none" && cardStyle !== "minimal";
   const headerToDivider = Math.round(28 * scale);
@@ -375,11 +375,11 @@ export async function renderCardToBlob(
     ctx.restore();
   }
 
-  const titleFontSize = Math.round(34 * scale);
-  const titleLineStep = Math.round(42 * scale);
-  const artistFontSize = Math.round(28 * scale);
-  const artistLineStep = Math.round(34 * scale);
-  const metaGap = Math.round(30 * scale);
+  const titleFontSize = Math.round(42 * scale);
+  const titleLineStep = Math.round(50 * scale);
+  const artistFontSize = Math.round(34 * scale);
+  const artistLineStep = Math.round(40 * scale);
+  const metaGap = Math.round(32 * scale);
 
   const metaX = coverX + coverSize + metaGap;
   const metaMaxW = cardX + cardWidth - padX - metaX;
